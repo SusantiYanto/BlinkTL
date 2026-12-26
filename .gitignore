@@ -21,7 +21,6 @@
 
 # Personal / runtime config, secrets, models & logs (NEVER uploaded)
 config.toml
-!.cargo/config.toml
 config.toml.bak
 secrets.toml
 models/
@@ -52,3 +51,4 @@ desktop.ini
 .gemini/
 *.swp
 *.swo
+
