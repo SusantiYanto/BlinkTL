@@ -323,7 +323,7 @@ impl Win32TrayMenuHost {
                 None,
             ) {
                 if !h.is_invalid() {
-                    SetWindowLongPtrW(h, GWLP_USERDATA, state_ptr as isize);
+                    SetWindowLongPtrW(h, GWLP_USERDATA, state_ptr as _);
 
                     let pref = DWMWCP_ROUND;
                     let _ = DwmSetWindowAttribute(

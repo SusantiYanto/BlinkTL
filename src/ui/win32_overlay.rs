@@ -243,7 +243,7 @@ impl Win32OverlayHost {
 
             match hwnd {
                 Ok(h) if !h.is_invalid() => {
-                    SetWindowLongPtrW(h, GWLP_USERDATA, state_ptr as isize);
+                    SetWindowLongPtrW(h, GWLP_USERDATA, state_ptr as _);
                     let _ = SetWindowPos(
                         h,
                         HWND_TOPMOST,

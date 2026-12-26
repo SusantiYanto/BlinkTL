@@ -316,7 +316,7 @@ impl Win32VnBarHost {
 
             if let Ok(hwnd) = hwnd {
                 if !hwnd.is_invalid() {
-                    SetWindowLongPtrW(hwnd, GWLP_USERDATA, ptr as isize);
+                    SetWindowLongPtrW(hwnd, GWLP_USERDATA, ptr as _);
 
                     let pref = DWMWCP_ROUND;
                     let _ = DwmSetWindowAttribute(

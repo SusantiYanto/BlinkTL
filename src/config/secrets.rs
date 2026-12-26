@@ -49,7 +49,7 @@ pub fn get_secret(key: SecretKey) -> Option<String> {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        return linux_fallback::get(key.username());
+        linux_fallback::get(key.username())
     }
     #[cfg(target_os = "windows")]
     None
@@ -77,9 +77,10 @@ pub fn set_secret(key: SecretKey, value: &str) -> Result<()> {
     {
         if keyring_res.is_ok() {
             let _ = linux_fallback::set(key.username(), "");
-            return Ok(());
+            Ok(())
+        } else {
+            linux_fallback::set(key.username(), trimmed)
         }
-        return linux_fallback::set(key.username(), trimmed);
     }
 
     #[cfg(target_os = "windows")]

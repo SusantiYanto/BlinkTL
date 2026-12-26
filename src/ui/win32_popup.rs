@@ -374,7 +374,7 @@ impl Win32PopupHost {
 
             if let Ok(h) = hwnd {
                 if !h.is_invalid() {
-                    SetWindowLongPtrW(h, GWLP_USERDATA, state_ptr as isize);
+                    SetWindowLongPtrW(h, GWLP_USERDATA, state_ptr as _);
 
                     let pref = DWMWCP_ROUND;
                     let _ = DwmSetWindowAttribute(
@@ -1625,7 +1625,7 @@ impl Win32ToastHost {
                 None,
             ) {
                 if !h.is_invalid() {
-                    SetWindowLongPtrW(h, GWLP_USERDATA, ptr as isize);
+                    SetWindowLongPtrW(h, GWLP_USERDATA, ptr as _);
                     let pref = DWMWCP_ROUND;
                     let _ = DwmSetWindowAttribute(
                         h,

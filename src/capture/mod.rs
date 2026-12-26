@@ -250,7 +250,7 @@ mod platform {
         std::env::temp_dir().join(format!("blinktl_cap_{}_{id}.png", std::process::id()))
     }
 
-    fn try_capture_tool(program: &str, args: &[&str], out_path: &PathBuf) -> Option<RgbaImage> {
+    fn try_capture_tool(program: &str, args: &[&str], out_path: &std::path::Path) -> Option<RgbaImage> {
         let status = Command::new(program).args(args).status().ok()?;
         if !status.success() || !out_path.is_file() {
             return None;

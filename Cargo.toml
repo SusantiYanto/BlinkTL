@@ -81,7 +81,7 @@ windows = { version = "0.58", features = [
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Pure Linux kernel keyring (zero libdbus-1-dev C header dependency) + 0600 file fallback
-keyring = { version = "3", features = ["linux-native-sync-persistent"] }
+keyring = { version = "3", features = ["linux-native"] }
 
 [profile.release]
 lto = "fat"
