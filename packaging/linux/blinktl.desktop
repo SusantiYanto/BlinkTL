@@ -1,0 +1,28 @@
+[Desktop Entry]
+Type=Application
+Name=BlinkTL
+GenericName=Screen OCR & Translator
+Comment=Ultra-lightweight native Screen OCR & Instant Translation utility
+Exec=blinktl
+Icon=blinktl
+Terminal=false
+Categories=Utility;Office;Translation;
+Keywords=ocr;translate;translator;screen;capture;offline;subtitle;overlay;
+StartupWMClass=blinktl
+Actions=Snip;ImageOCR;Overlay;ShowBox;
+
+[Desktop Action Snip]
+Name=Snip & Translate (Alt+Q)
+Exec=blinktl --snip
+
+[Desktop Action ImageOCR]
+Name=Image OCR (Alt+W)
+Exec=blinktl --image-ocr
+
+[Desktop Action Overlay]
+Name=Screen Overlay (Alt+E)
+Exec=blinktl --overlay
+
+[Desktop Action ShowBox]
+Name=Show Translate Box (Alt+R)
+Exec=blinktl --show-box

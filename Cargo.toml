@@ -1,0 +1,91 @@
+[package]
+name = "blinktl"
+version = "0.1.0"
+edition = "2021"
+description = "Ultra-lightweight native Windows & Linux screen OCR and instant translation utility in Rust"
+authors = ["SusantiYanto"]
+license = "MIT"
+repository = "https://github.com/susantiyanto/BlinkTL"
+homepage = "https://susantiyanto.github.io/BlinkTL/"
+
+[features]
+default = ["offline"]
+# Enable true native offline translation via CTranslate2 + SentencePiece (requires CMake + MSVC)
+offline = ["dep:ct2rs"]
+
+[dependencies]
+# Native GUI & Overlay (immediate mode Rust, zero WebView2/Electron; works on Windows & Linux X11/Wayland)
+eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts", "accesskit", "x11", "wayland"] }
+egui = "0.31"
+
+# Global Hotkeys & Channels
+global-hotkey = "0.7"
+crossbeam-channel = "0.5"
+
+# Image cropping, upscaling & PNG encoding
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+base64 = "0.22"
+
+# Async Runtime & HTTP Client (rustls, zero OpenSSL dependency)
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+futures-util = "0.3"
+urlencoding = "2.1"
+
+# Serialization & Config
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+directories = "6"
+
+# Clipboard (Windows + Linux X11/Wayland)
+arboard = "3"
+
+# Offline pack ZIP extraction (.argosmodel)
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+# Optional native offline translation engine (CTranslate2 + SentencePiece)
+ct2rs = { version = "0.9", features = ["sentencepiece"], optional = true }
+
+# Error handling & Logging
+anyhow = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+tray-icon = "0.20"
+keyring = { version = "3", features = ["windows-native"] }
+# Windows Native APIs: WinRT OCR, DPI awareness, BitBlt capture, Mutex, Network status (Win10 & Win11)
+windows = { version = "0.58", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Networking_WinInet",
+    "Media_Ocr",
+    "Graphics_Imaging",
+    "Globalization",
+    "Storage_Streams",
+    "Foundation",
+    "Foundation_Collections",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Pure Linux kernel keyring (zero libdbus-1-dev C header dependency) + 0600 file fallback
+keyring = { version = "3", features = ["linux-native-sync-persistent"] }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+opt-level = 3
+strip = true
+panic = "abort"

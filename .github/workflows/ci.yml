@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check-windows:
+    name: Windows Test & Clippy
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+          key: ci-win-cargo-${{ hashFiles('**/Cargo.lock') }}
+      - name: Run cargo test (online/core fast check)
+        run: cargo test --no-default-features
+      - name: Run cargo clippy
+        run: cargo clippy --no-default-features --all-targets -- -D warnings
+
+  check-linux:
+    name: Linux Test & Clippy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libx11-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+          key: ci-linux-cargo-${{ hashFiles('**/Cargo.lock') }}
+      - name: Run cargo test
+        run: cargo test --no-default-features
+      - name: Run cargo clippy
+        run: cargo clippy --no-default-features --all-targets -- -D warnings

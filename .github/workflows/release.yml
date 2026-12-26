@@ -1,0 +1,379 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0)'
+        required: true
+        default: 'v0.1.0'
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  meta:
+    name: Resolve Release Version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.ver.outputs.tag }}
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - name: Determine tag and version
+        id: ver
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${GITHUB_REF#refs/tags/}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+  build-windows:
+    name: Windows (${{ matrix.arch }})
+    needs: meta
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            wix_arch: x64
+            offline_mode: full
+          - arch: x86
+            runner: windows-latest
+            target: i686-pc-windows-msvc
+            wix_arch: x86
+            offline_mode: none
+          - arch: arm64
+            runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            wix_arch: arm64
+            offline_mode: try
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo registry & build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+          key: ${{ runner.os }}-${{ matrix.arch }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ matrix.arch }}-cargo-
+
+      - name: Ensure CMake on PATH
+        shell: pwsh
+        run: |
+          $vsCmake = "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin"
+          if (Test-Path $vsCmake) { Add-Content $env:GITHUB_PATH $vsCmake }
+          $btCmake = "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin"
+          if (Test-Path $btCmake) { Add-Content $env:GITHUB_PATH $btCmake }
+
+      - name: Build release binary
+        shell: pwsh
+        run: |
+          $mode = "${{ matrix.offline_mode }}"
+          $target = "${{ matrix.target }}"
+          if ($mode -eq "full") {
+            cargo build --release --target $target
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } elseif ($mode -eq "try") {
+            cargo build --release --target $target
+            if ($LASTEXITCODE -ne 0) {
+              Write-Warning "Native offline CTranslate2 build failed on $target; falling back to --no-default-features."
+              cargo build --release --no-default-features --target $target
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+          } else {
+            cargo build --release --no-default-features --target $target
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Create portable ZIP
+        shell: pwsh
+        run: |
+          $ver = "${{ needs.meta.outputs.version }}"
+          $arch = "${{ matrix.arch }}"
+          $bin = "target\${{ matrix.target }}\release\blinktl.exe"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $stage = "dist\stage-$arch"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item $bin "$stage\blinktl.exe"
+          Copy-Item LICENSE "$stage\LICENSE"
+          Copy-Item README.md "$stage\README.md"
+          Compress-Archive -Path "$stage\*" -DestinationPath "dist\blinktl-v$ver-windows-$arch-portable.zip" -Force
+          Remove-Item -Recurse -Force $stage
+
+      - name: Build Inno Setup installer (.exe)
+        shell: pwsh
+        run: |
+          $ver = "${{ needs.meta.outputs.version }}"
+          $arch = "${{ matrix.arch }}"
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          if (-not (Test-Path $iscc)) {
+            $iscc = (Get-Command ISCC.exe -ErrorAction Stop).Source
+          }
+          $binAbs = (Resolve-Path "target\${{ matrix.target }}\release\blinktl.exe").Path
+          $distAbs = (Resolve-Path "dist").Path
+          & $iscc "/DAppVersion=$ver" "/DAppArch=$arch" "/DBinaryPath=$binAbs" "/DOutputDir=$distAbs" "packaging\windows\blinktl.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build WiX MSI installer (.msi)
+        shell: pwsh
+        run: |
+          $ver = "${{ needs.meta.outputs.version }}"
+          $arch = "${{ matrix.arch }}"
+          $wixArch = "${{ matrix.wix_arch }}"
+          dotnet tool update --global wix --version 5.0.2
+          $env:PATH = "$env:USERPROFILE\.dotnet\tools;$env:PATH"
+          $binAbs = (Resolve-Path "target\${{ matrix.target }}\release\blinktl.exe").Path
+          wix build "packaging\windows\blinktl.wxs" `
+            -b . `
+            -arch $wixArch `
+            -d "AppVersion=$ver" `
+            -d "BinaryPath=$binAbs" `
+            -o "dist\blinktl-v$ver-windows-$arch.msi"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify generated Windows artifacts
+        shell: pwsh
+        run: |
+          Get-ChildItem dist | Format-Table Name, Length -AutoSize
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.arch }}
+          path: |
+            dist/blinktl-v${{ needs.meta.outputs.version }}-windows-${{ matrix.arch }}-setup.exe
+            dist/blinktl-v${{ needs.meta.outputs.version }}-windows-${{ matrix.arch }}.msi
+            dist/blinktl-v${{ needs.meta.outputs.version }}-windows-${{ matrix.arch }}-portable.zip
+          if-no-files-found: error
+
+  build-linux:
+    name: Linux (${{ matrix.linux_arch }})
+    needs: meta
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            linux_arch: x86_64
+            deb_arch: amd64
+            rpm_arch: x86_64
+            appimage_tool: appimagetool-x86_64.AppImage
+          - runner: ubuntu-24.04-arm
+            linux_arch: aarch64
+            deb_arch: arm64
+            rpm_arch: aarch64
+            appimage_tool: appimagetool-aarch64.AppImage
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build & packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential cmake pkg-config rpm desktop-file-utils file \
+            libx11-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libxkbcommon-dev libwayland-dev libgl1-mesa-dev
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+          key: ${{ runner.os }}-${{ matrix.linux_arch }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ matrix.linux_arch }}-cargo-
+
+      - name: Build release binary
+        run: |
+          if ! cargo build --release; then
+            echo "::warning::Offline CTranslate2 build failed on ${{ matrix.linux_arch }}; falling back to --no-default-features."
+            cargo build --release --no-default-features
+          fi
+          strip target/release/blinktl || true
+
+      - name: Package .tar.gz
+        run: |
+          VER="${{ needs.meta.outputs.version }}"
+          ARCH="${{ matrix.linux_arch }}"
+          mkdir -p dist "dist/tar-stage/blinktl-v${VER}-linux-${ARCH}"
+          STAGE="dist/tar-stage/blinktl-v${VER}-linux-${ARCH}"
+          cp target/release/blinktl "${STAGE}/blinktl"
+          cp packaging/linux/blinktl.desktop "${STAGE}/blinktl.desktop"
+          cp assets/icons/blinktl.png "${STAGE}/blinktl.png"
+          cp scripts/install-linux.sh "${STAGE}/install-linux.sh"
+          cp README.md LICENSE "${STAGE}/"
+          chmod +x "${STAGE}/blinktl" "${STAGE}/install-linux.sh"
+          tar -czf "dist/blinktl-v${VER}-linux-${ARCH}.tar.gz" -C dist/tar-stage "blinktl-v${VER}-linux-${ARCH}"
+          rm -rf dist/tar-stage
+
+      - name: Package .deb
+        run: |
+          VER="${{ needs.meta.outputs.version }}"
+          DEB_ARCH="${{ matrix.deb_arch }}"
+          PKG="dist/deb-root"
+          mkdir -p "${PKG}/DEBIAN" \
+                   "${PKG}/usr/bin" \
+                   "${PKG}/usr/share/applications" \
+                   "${PKG}/usr/share/icons/hicolor/256x256/apps" \
+                   "${PKG}/usr/share/doc/blinktl"
+          install -m 0755 target/release/blinktl "${PKG}/usr/bin/blinktl"
+          install -m 0644 packaging/linux/blinktl.desktop "${PKG}/usr/share/applications/blinktl.desktop"
+          install -m 0644 assets/icons/blinktl.png "${PKG}/usr/share/icons/hicolor/256x256/apps/blinktl.png"
+          install -m 0644 LICENSE "${PKG}/usr/share/doc/blinktl/copyright"
+          cat > "${PKG}/DEBIAN/control" <<EOF
+          Package: blinktl
+          Version: ${VER}
+          Section: utils
+          Priority: optional
+          Architecture: ${DEB_ARCH}
+          Maintainer: SusantiYanto <https://github.com/susantiyanto/BlinkTL>
+          Homepage: https://susantiyanto.github.io/BlinkTL/
+          Depends: libc6, libx11-6, libxcb1, libxkbcommon0, libgl1
+          Recommends: tesseract-ocr, tesseract-ocr-eng, grim | scrot | maim
+          Description: Ultra-lightweight native Screen OCR & Instant Translation utility
+           Capture any region on screen, inspect boxed in-image translations, or pin a
+           live Screen Overlay over games and visual novels. Includes built-in offline
+           CTranslate2 neural translation support.
+          EOF
+          dpkg-deb --build --root-owner-group "${PKG}" "dist/blinktl-v${VER}-linux-${DEB_ARCH}.deb"
+          rm -rf "${PKG}"
+
+      - name: Package .rpm
+        run: |
+          VER="${{ needs.meta.outputs.version }}"
+          RPM_ARCH="${{ matrix.rpm_arch }}"
+          TOPDIR="${PWD}/dist/rpmbuild"
+          mkdir -p "${TOPDIR}"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+          cp target/release/blinktl "${TOPDIR}/SOURCES/blinktl"
+          cp packaging/linux/blinktl.desktop "${TOPDIR}/SOURCES/blinktl.desktop"
+          cp assets/icons/blinktl.png "${TOPDIR}/SOURCES/blinktl.png"
+          cp LICENSE "${TOPDIR}/SOURCES/LICENSE"
+          cat > "${TOPDIR}/SPECS/blinktl.spec" <<EOF
+          %define _build_id_links none
+          Name:           blinktl
+          Version:        ${VER}
+          Release:        1
+          Summary:        Ultra-lightweight native Screen OCR & Instant Translation utility
+          License:        MIT
+          URL:            https://github.com/susantiyanto/BlinkTL
+          AutoReqProv:    no
+
+          %description
+          Native Rust Screen OCR & Instant Translation utility for Linux (X11 & Wayland)
+          with built-in offline CTranslate2 neural translation support.
+
+          %install
+          install -Dm0755 %{_sourcedir}/blinktl %{buildroot}/usr/bin/blinktl
+          install -Dm0644 %{_sourcedir}/blinktl.desktop %{buildroot}/usr/share/applications/blinktl.desktop
+          install -Dm0644 %{_sourcedir}/blinktl.png %{buildroot}/usr/share/icons/hicolor/256x256/apps/blinktl.png
+          install -Dm0644 %{_sourcedir}/LICENSE %{buildroot}/usr/share/licenses/blinktl/LICENSE
+
+          %files
+          /usr/bin/blinktl
+          /usr/share/applications/blinktl.desktop
+          /usr/share/icons/hicolor/256x256/apps/blinktl.png
+          /usr/share/licenses/blinktl/LICENSE
+          EOF
+          rpmbuild --define "_topdir ${TOPDIR}" --target "${RPM_ARCH}" -bb "${TOPDIR}/SPECS/blinktl.spec"
+          cp "${TOPDIR}/RPMS/${RPM_ARCH}/blinktl-${VER}-1.${RPM_ARCH}.rpm" "dist/blinktl-v${VER}-linux-${RPM_ARCH}.rpm"
+          rm -rf "${TOPDIR}"
+
+      - name: Package .AppImage
+        run: |
+          VER="${{ needs.meta.outputs.version }}"
+          ARCH="${{ matrix.linux_arch }}"
+          APPDIR="dist/BlinkTL.AppDir"
+          mkdir -p "${APPDIR}/usr/bin" "${APPDIR}/usr/share/icons/hicolor/256x256/apps"
+          install -m 0755 target/release/blinktl "${APPDIR}/usr/bin/blinktl"
+          install -m 0644 packaging/linux/blinktl.desktop "${APPDIR}/blinktl.desktop"
+          install -m 0644 assets/icons/blinktl.png "${APPDIR}/blinktl.png"
+          install -m 0644 assets/icons/blinktl.png "${APPDIR}/.DirIcon"
+          install -m 0644 assets/icons/blinktl.png "${APPDIR}/usr/share/icons/hicolor/256x256/apps/blinktl.png"
+          cat > "${APPDIR}/AppRun" <<'EOF'
+          #!/usr/bin/env bash
+          HERE="$(dirname "$(readlink -f "${0}")")"
+          exec "${HERE}/usr/bin/blinktl" "$@"
+          EOF
+          chmod +x "${APPDIR}/AppRun"
+          curl -fsSL "https://github.com/AppImage/appimagetool/releases/download/continuous/${{ matrix.appimage_tool }}" -o dist/appimagetool
+          chmod +x dist/appimagetool
+          APPIMAGE_EXTRACT_AND_RUN=1 ARCH="${ARCH}" ./dist/appimagetool --no-appstream "${APPDIR}" "dist/blinktl-v${VER}-linux-${ARCH}.AppImage"
+          rm -rf "${APPDIR}" dist/appimagetool
+
+      - name: Verify generated Linux artifacts
+        run: ls -lh dist/
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.linux_arch }}
+          path: |
+            dist/blinktl-v${{ needs.meta.outputs.version }}-linux-${{ matrix.linux_arch }}.AppImage
+            dist/blinktl-v${{ needs.meta.outputs.version }}-linux-${{ matrix.deb_arch }}.deb
+            dist/blinktl-v${{ needs.meta.outputs.version }}-linux-${{ matrix.rpm_arch }}.rpm
+            dist/blinktl-v${{ needs.meta.outputs.version }}-linux-${{ matrix.linux_arch }}.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Generate SHA256SUMS & Publish Release
+    needs: [meta, build-windows, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: release-assets
+        run: |
+          ls -lh
+          sha256sum blinktl-* | sort -k2 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.meta.outputs.tag }}
+          name: BlinkTL ${{ needs.meta.outputs.tag }}
+          body_path: docs/RELEASE_NOTES.md
+          draft: false
+          prerelease: false
+          files: release-assets/*

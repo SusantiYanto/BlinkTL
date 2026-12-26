@@ -1,0 +1,54 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+
+# Release & packaging build outputs
+/dist/
+/release/
+/out/
+/release-assets/
+*.exe
+*.msi
+*.AppImage
+*.deb
+*.rpm
+*.zip
+*.tar.gz
+*.7z
+*.pdb
+*.part
+*.argosmodel
+
+# Personal / runtime config, secrets, models & logs (NEVER uploaded)
+config.toml
+!.cargo/config.toml
+config.toml.bak
+secrets.toml
+models/
+.env
+.env.*
+*.log
+*.tmp
+*.bak
+*.old
+*.orig
+/tmp/
+/temp/
+/scratch/
+
+# Internal planning docs & local 1-click upload helpers (kept local only)
+PRD.md
+UPLOAD_KE_GITHUB.bat
+publish-github.ps1
+
+# OS, editor & AI tool clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+.claude/
+.cursor/
+.gemini/
+*.swp
+*.swo

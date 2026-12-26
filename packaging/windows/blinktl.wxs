@@ -1,0 +1,54 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+    Name="BlinkTL"
+    Manufacturer="SusantiYanto"
+    Version="$(var.AppVersion)"
+    UpgradeCode="C6F2E9B4-71A8-4D23-B50E-92A1F38C4D10"
+    Scope="perUserOrMachine">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of BlinkTL is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="BlinkTLIcon.ico" SourceFile="assets\icons\blinktl.ico" />
+    <Property Id="ARPPRODUCTICON" Value="BlinkTLIcon.ico" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/susantiyanto/BlinkTL" />
+    <Property Id="ARPURLINFOABOUT" Value="https://susantiyanto.github.io/BlinkTL/" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="BlinkTL" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="BlinkTL" />
+    </StandardDirectory>
+
+    <ComponentGroup Id="ProductComponents" Directory="INSTALLFOLDER">
+      <Component Id="MainExecutable" Guid="3D19B7C0-2F4A-49E1-8C53-6A0E5B2D9F11">
+        <File Id="BlinkTLExe" Source="$(var.BinaryPath)" Name="blinktl.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="LicenseFile" Guid="7A4E21F8-5C9B-42D0-9E14-8B3F6C0A2D22">
+        <File Id="BlinkTLLicense" Source="LICENSE" Name="LICENSE" KeyPath="yes" />
+      </Component>
+      <Component Id="ReadmeFile" Guid="B28C63A1-9E04-4F75-A162-4D9E7B1C8E33">
+        <File Id="BlinkTLReadme" Source="README.md" Name="README.md" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Component Id="ApplicationShortcut" Directory="ApplicationProgramsFolder" Guid="E95A14D6-8B27-4C38-B045-1F7C3E9A6B44">
+      <Shortcut
+        Id="BlinkTLStartMenuShortcut"
+        Name="BlinkTL"
+        Description="Native Screen OCR &amp; Instant Translation"
+        Target="[INSTALLFOLDER]blinktl.exe"
+        WorkingDirectory="INSTALLFOLDER"
+        Icon="BlinkTLIcon.ico" />
+      <RemoveFolder Id="CleanUpShortCut" Directory="ApplicationProgramsFolder" On="uninstall" />
+      <RegistryValue Root="HKCU" Key="Software\SusantiYanto\BlinkTL" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+
+    <Feature Id="MainApplication" Title="BlinkTL" Level="1">
+      <ComponentGroupRef Id="ProductComponents" />
+      <ComponentRef Id="ApplicationShortcut" />
+    </Feature>
+  </Package>
+</Wix>

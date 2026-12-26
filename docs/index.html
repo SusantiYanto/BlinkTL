@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BlinkTL — Native Screen OCR &amp; Instant Translation</title>
+  <meta name="description" content="Ultra-lightweight native Screen OCR & Instant Translation utility for Windows 10/11 and Linux (X11 & Wayland). Pure Rust, 122 languages, and built-in Offline CTranslate2." />
+  <link rel="icon" type="image/png" href="images/blinktl-icon.png" />
+  <style>
+    :root {
+      --bg: #0D0E11;
+      --surface: #14161B;
+      --surface-2: #1B1E25;
+      --border: #262A34;
+      --border-strong: #343A48;
+      --text: #F2F4F8;
+      --muted: #98A0B2;
+      --dim: #687082;
+      --accent: #4B83F8;
+      --accent-hover: #6294FF;
+      --ok: #30C48D;
+      --inv-bg: #F2F4F8;
+      --inv-text: #0D0E11;
+      --radius: 10px;
+      --mono: ui-monospace, "Cascadia Code", Consolas, "SFMono-Regular", Menlo, monospace;
+      --sans: "Segoe UI", -apple-system, BlinkMacSystemFont, Inter, Roboto, sans-serif;
+    }
+
+    html[data-theme="light"] {
+      --bg: #F7F7F5;
+      --surface: #FFFFFF;
+      --surface-2: #F0F1F4;
+      --border: #E2E4EA;
+      --border-strong: #C9CDD8;
+      --text: #111318;
+      --muted: #525866;
+      --dim: #7B8293;
+      --accent: #2563EB;
+      --accent-hover: #1D4ED8;
+      --ok: #15803D;
+      --inv-bg: #111318;
+      --inv-text: #FFFFFF;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .container { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+
+    /* Top Bar */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 62px;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+      color: var(--text);
+      letter-spacing: -0.02em;
+    }
+    .brand img { width: 28px; height: 28px; border-radius: 7px; }
+    .brand-tag {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 12%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+      padding: 2px 7px;
+      border-radius: 5px;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      font-size: 14px;
+    }
+    .nav-links a { color: var(--muted); font-weight: 500; }
+    .nav-links a:hover { color: var(--text); text-decoration: none; }
+    .nav-actions { display: flex; align-items: center; gap: 10px; }
+    .btn-ghost {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-ghost:hover { border-color: var(--border-strong); text-decoration: none; }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--inv-bg);
+      color: var(--inv-text);
+      border: 1px solid var(--inv-bg);
+      border-radius: 8px;
+      padding: 10px 18px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+    }
+    .btn-primary:hover { opacity: 0.9; text-decoration: none; }
+
+    /* Hero */
+    .hero {
+      padding: 68px 0 48px;
+      border-bottom: 1px solid var(--border);
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 0.75fr;
+      gap: 36px;
+      align-items: center;
+    }
+    .eyebrow {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--accent);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+    h1 {
+      font-size: clamp(32px, 5vw, 48px);
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      margin-bottom: 16px;
+    }
+    .hero p {
+      font-size: 17px;
+      color: var(--muted);
+      max-width: 580px;
+      margin-bottom: 26px;
+    }
+    .hero-cta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .detect-note {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--dim);
+    }
+
+    .spec-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      font-family: var(--mono);
+      font-size: 13px;
+    }
+    .spec-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); display: inline-block; }
+    .spec-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .spec-row:last-child { border-bottom: none; }
+    .spec-k { color: var(--dim); }
+    .spec-v { color: var(--text); font-weight: 600; }
+
+    /* Sections */
+    section { padding: 56px 0; border-bottom: 1px solid var(--border); }
+    section:last-of-type { border-bottom: none; }
+    h2 {
+      font-size: 26px;
+      letter-spacing: -0.02em;
+      margin-bottom: 10px;
+    }
+    .section-sub {
+      color: var(--muted);
+      font-size: 15px;
+      margin-bottom: 28px;
+      max-width: 680px;
+    }
+
+    /* Hotkeys */
+    .hotkey-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+    }
+    .kbd {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 12%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+      padding: 3px 8px;
+      border-radius: 6px;
+      margin-bottom: 10px;
+    }
+    .card h3 { font-size: 15px; margin-bottom: 6px; }
+    .card p { font-size: 13.5px; color: var(--muted); }
+
+    /* Screenshots */
+    .shot-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 18px;
+    }
+    .shot {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .shot img { display: block; width: 100%; height: auto; }
+    .shot figcaption {
+      padding: 12px 16px;
+      font-size: 13px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+    }
+    .shot figcaption strong { color: var(--text); }
+
+    /* Downloads */
+    .dl-tabs { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+    .dl-tab {
+      background: var(--surface);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .dl-tab.active {
+      background: var(--inv-bg);
+      color: var(--inv-text);
+      border-color: var(--inv-bg);
+    }
+    .dl-panel { display: none; }
+    .dl-panel.active { display: block; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      font-size: 13.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      font-family: var(--mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--dim);
+      background: var(--surface-2);
+    }
+    tr:last-child td { border-bottom: none; }
+    .dl-link {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      background: var(--surface-2);
+    }
+    .dl-link:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    /* Code block */
+    pre {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      overflow-x: auto;
+      color: var(--text);
+      margin-top: 10px;
+    }
+
+    footer {
+      padding: 36px 0;
+      font-size: 13px;
+      color: var(--dim);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    @media (max-width: 860px) {
+      .hero-grid, .shot-grid { grid-template-columns: 1fr; }
+      .hotkey-grid { grid-template-columns: repeat(2, 1fr); }
+      .nav-links { display: none; }
+    }
+    @media (max-width: 520px) {
+      .hotkey-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a class="brand" href="#">
+        <img src="images/blinktl-icon.png" alt="BlinkTL icon" />
+        <span>BlinkTL</span>
+        <span class="brand-tag">v0.1.0</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#workflow">Shortcuts</a>
+        <a href="#preview">Preview</a>
+        <a href="#downloads">Downloads</a>
+        <a href="#verify">Security</a>
+      </nav>
+      <div class="nav-actions">
+        <button class="btn-ghost" id="themeBtn" type="button" aria-label="Toggle theme">Light</button>
+        <a class="btn-ghost" href="https://github.com/susantiyanto/BlinkTL" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="eyebrow">Pure Rust · Windows 10/11 &amp; Linux (X11/Wayland)</div>
+          <h1>Screen OCR &amp; Instant Translation, without the bloat.</h1>
+          <p>
+            Capture any region on screen, translate comics and images in-place, or pin a live subtitle overlay over games and visual novels — online or 100% offline with built-in CTranslate2 neural models.
+          </p>
+          <div class="hero-cta">
+            <a id="primaryDl" class="btn-primary" href="https://github.com/susantiyanto/BlinkTL/releases/download/v0.1.0/blinktl-v0.1.0-windows-x64-setup.exe">
+              Download for Windows (x64)
+            </a>
+            <a class="btn-ghost" href="#downloads">All 17 Builds &amp; Formats</a>
+            <a class="btn-ghost" href="https://github.com/susantiyanto/BlinkTL/releases/tag/v0.1.0" target="_blank" rel="noopener">Release Notes</a>
+          </div>
+          <div class="detect-note" id="detectNote">Detected platform: Windows x64 · MIT License · SHA-256 verified</div>
+        </div>
+
+        <aside class="spec-card" aria-label="Measured runtime footprint">
+          <div class="spec-head"><span class="dot"></span> Measured Footprint</div>
+          <div class="spec-row"><span class="spec-k">IDLE CPU</span><span class="spec-v">0.0% (0.000s)</span></div>
+          <div class="spec-row"><span class="spec-k">IDLE RAM</span><span class="spec-v">~35 MB Private</span></div>
+          <div class="spec-row"><span class="spec-k">BINARY</span><span class="spec-v">13.4 MB Native</span></div>
+          <div class="spec-row"><span class="spec-k">OFFLINE ENGINE</span><span class="spec-v">CTranslate2</span></div>
+          <div class="spec-row"><span class="spec-k">LANGUAGES</span><span class="spec-v">122 World + ID</span></div>
+          <div class="spec-row"><span class="spec-k">TELEMETRY</span><span class="spec-v">None (Zero)</span></div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="workflow">
+      <div class="container">
+        <h2>Four shortcuts. Zero clutter.</h2>
+        <p class="section-sub">
+          Everything you need is one chord away on Windows and X11 — or mapped to instant CLI flags (<code>--snip</code>, <code>--image-ocr</code>, <code>--overlay</code>, <code>--show-box</code>) on Linux Wayland.
+        </p>
+        <div class="hotkey-grid">
+          <div class="card">
+            <div class="kbd">Alt+Q</div>
+            <h3>Snip &amp; Translate</h3>
+            <p>Drag over any text on screen to OCR and display a clean floating translation box right above your cursor.</p>
+          </div>
+          <div class="card">
+            <div class="kbd">Alt+W</div>
+            <h3>Image OCR</h3>
+            <p>Capture screenshots, UI menus, or manga panels and render translated text directly over the detected boxes.</p>
+          </div>
+          <div class="card">
+            <div class="kbd">Alt+E</div>
+            <h3>Screen Overlay</h3>
+            <p>Monitor a fixed screen region for live visual novel or video subtitles, complete with a one-click toolbar Lock.</p>
+          </div>
+          <div class="card">
+            <div class="kbd">Alt+R</div>
+            <h3>Show Translate Box</h3>
+            <p>Recall your most recent <code>Alt+Q</code> floating translation immediately without re-capturing the screen.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="preview">
+      <div class="container">
+        <h2>Designed for daily desktop focus</h2>
+        <p class="section-sub">
+          Swiss monochrome clarity in both Graphite Dark and Alabaster Light, native system tray integration, and in-app offline pack management.
+        </p>
+        <div class="shot-grid">
+          <figure class="shot">
+            <img src="images/screenshot-translate-dark.png" alt="BlinkTL Graphite Dark workspace" loading="lazy" />
+            <figcaption><strong>Main Workspace (Dark)</strong> — Top-center navigation &amp; instant text translator</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="images/screenshot-popup-tray.png" alt="BlinkTL floating box and tray menu" loading="lazy" />
+            <figcaption><strong>Floating Box &amp; Native Tray</strong> — Minimal translation readout &amp; quick shortcut menu</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="images/screenshot-offline-packs.png" alt="BlinkTL offline CTranslate2 packs" loading="lazy" />
+            <figcaption><strong>Offline Neural Packs</strong> — Download local CTranslate2 models directly inside BlinkTL</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="images/screenshot-screen-overlay.png" alt="BlinkTL live screen overlay" loading="lazy" />
+            <figcaption><strong>Live Screen Overlay</strong> — Auto-watching subtitle bar with Lock toggle</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section id="downloads">
+      <div class="container">
+        <h2>Download BlinkTL v0.1.0</h2>
+        <p class="section-sub">
+          All installers, portable archives, Linux packages, source tarballs, and SHA-256 checksums are built cleanly from public source via GitHub Actions.
+        </p>
+
+        <div class="dl-tabs" role="tablist">
+          <button class="dl-tab active" data-tab="win" type="button">Windows 10 / 11 (9 builds)</button>
+          <button class="dl-tab" data-tab="linux" type="button">Linux X11 &amp; Wayland (8 builds)</button>
+        </div>
+
+        <div id="tab-win" class="dl-panel active">
+          <table>
+            <thead>
+              <tr>
+                <th>Architecture</th>
+                <th>Setup Wizard (.exe)</th>
+                <th>MSI Package (.msi)</th>
+                <th>Portable (.zip)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Windows x64</strong><br /><span style="color:var(--dim);font-size:12px;">Recommended · Offline CTranslate2</span></td>
+                <td><a class="dl-link" href="https://github.com/susantiyanto/BlinkTL/releases/download/v0.1.0/blinktl-v0.1.0-windows-x64-setup.exe">windows-x64-setup.exe</a></td>
+                <td><a class="dl-link" href="https://github.com/susantiyanto/BlinkTL/releases/download/v0.1.0/blinktl-v0.1.0-windows-x64.msi">windows-x64.msi</a></td>
+                <td><a class="dl-link" href="https://github.com/susantiyanto/BlinkTL/releases/download/v0.1.0/blinktl-v0.1.0-windows-x64-portable.zip">windows-x64-portable.zip</a></td>
+              </tr>
+              <tr>
+                <td><strong>Windows ARM64</strong><br /><span style="color:var(--dim);font-size:12px;">Snapdragon / Surface ARM</span></td>
+                <td><a class="dl-link" href="https://github.com/susantiyanto/BlinkTL/releases/download/v0.1.0/blinktl-v0.1.0-windows-arm64-setup.exe">windows-arm64-setup.exe</a></td>
+                <td><a class="dl-link" href="https://github.com/susantiyanto/BlinkTL/releases/download/v0.1.0/blinktl-v0.1.0-windows-arm64.msi">windows-arm64.msi</a></td>
+                <td><a class="dl-link" href="https://github.com/susantiyanto/BlinkTL/releases/download/v0.1.0/blinktl-v0.1.0-windows-arm64-portable.zip">windows-arm64-portable.zip</a></td>
+              </tr>
+              <tr>
+                <td><strong>Windows x86 (32-bit)</strong><br /><span style="color:var(--dim);font-size:12px;">Legacy 32-bit · Online + WinRT OCR</span></td>
+                <td><a class="dl-link" href="https://github.com/susantiyanto/BlinkTL/releases/download/v0.1.0/blinktl-v0.1.0-windows-x86-setup.exe">windows-x86-setup.exe</a></td>
+                <td><a class="dl-link" href="https://github.com/susantiyanto/BlinkTL/releases/download/v0.1.0/blinktl-v0.1.0-windows-x86.msi">windows-x86.msi</a></td>
+                <td><a class="dl-link" href="https://github.com/susantiyanto/BlinkTL/releases/download/v0.1.0/blinktl-v0.1.0-windows-x86-portable.zip">windows-x86-portable.zip</a></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div id="tab-linux" class="dl-panel">
+          <table>
+            <thead>
+              <tr>
+                <th>Architecture</th>
+                <th>AppImage</th>
+                <th>Debian / Ubuntu</th>
+                <th>Fedora / RHEL</th>
+                <th>Tarball</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Linux x86_64</strong><br /><span style="color:var(--dim);font-size:12px;">Intel / AMD 64-bit · Offline CTranslate2</span></td>
+                <td><a class="dl-link" href="https://github.com/susantiyanto/BlinkTL/releases/download/v0.1.0/blinktl-v0.1.0-linux-x86_64.AppImage">x86_64.AppImage</a></td>
+                <td><a class="dl-link" href="https://github.com/susantiyanto/BlinkTL/releases/download/v0.1.0/blinktl-v0.1.0-linux-amd64.deb">amd64.deb</a></td>
+                <td><a class="dl-link" href="https://github.com/susantiyanto/BlinkTL/releases/download/v0.1.0/blinktl-v0.1.0-linux-x86_64.rpm">x86_64.rpm</a></td>
+                <td><a class="dl-link" href="https://github.com/susantiyanto/BlinkTL/releases/download/v0.1.0/blinktl-v0.1.0-linux-x86_64.tar.gz">x86_64.tar.gz</a></td>
+              </tr>
+              <tr>
+                <td><strong>Linux aarch64</strong><br /><span style="color:var(--dim);font-size:12px;">ARM64 · Offline CTranslate2</span></td>
+                <td><a class="dl-link" href="https://github.com/susantiyanto/BlinkTL/releases/download/v0.1.0/blinktl-v0.1.0-linux-aarch64.AppImage">aarch64.AppImage</a></td>
+                <td><a class="dl-link" href="https://github.com/susantiyanto/BlinkTL/releases/download/v0.1.0/blinktl-v0.1.0-linux-arm64.deb">arm64.deb</a></td>
+                <td><a class="dl-link" href="https://github.com/susantiyanto/BlinkTL/releases/download/v0.1.0/blinktl-v0.1.0-linux-aarch64.rpm">aarch64.rpm</a></td>
+                <td><a class="dl-link" href="https://github.com/susantiyanto/BlinkTL/releases/download/v0.1.0/blinktl-v0.1.0-linux-aarch64.tar.gz">aarch64.tar.gz</a></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="verify">
+      <div class="container">
+        <h2>Security &amp; Checksum Verification</h2>
+        <p class="section-sub">
+          Zero telemetry, OS-backed credential storage, and transparent SHA-256 verification. Download <a href="https://github.com/susantiyanto/BlinkTL/releases/download/v0.1.0/SHA256SUMS.txt">SHA256SUMS.txt</a> alongside your package and verify locally:
+        </p>
+        <div class="shot-grid">
+          <div class="card">
+            <h3>Windows (PowerShell)</h3>
+            <pre>Get-FileHash .\blinktl-v0.1.0-windows-x64-setup.exe -Algorithm SHA256</pre>
+          </div>
+          <div class="card">
+            <h3>Linux (Terminal)</h3>
+            <pre>sha256sum --ignore-missing -c SHA256SUMS.txt</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="container">
+    <div>BlinkTL v0.1.0 · MIT License · © 2026 SusantiYanto</div>
+    <div>
+      <a href="https://github.com/susantiyanto/BlinkTL">Repository</a> ·
+      <a href="https://github.com/susantiyanto/BlinkTL/releases">Releases</a> ·
+      <a href="https://github.com/susantiyanto/BlinkTL/blob/main/SECURITY.md">Security</a> ·
+      <a href="https://github.com/susantiyanto/BlinkTL/issues">Issues</a>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const btn = document.getElementById('themeBtn');
+      btn.addEventListener('click', () => {
+        const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        root.setAttribute('data-theme', next);
+        btn.textContent = next === 'dark' ? 'Light' : 'Dark';
+      });
+
+      const tabs = document.querySelectorAll('.dl-tab');
+      tabs.forEach((t) => {
+        t.addEventListener('click', () => {
+          tabs.forEach((x) => x.classList.remove('active'));
+          document.querySelectorAll('.dl-panel').forEach((p) => p.classList.remove('active'));
+          t.classList.add('active');
+          document.getElementById('tab-' + t.dataset.tab).classList.add('active');
+        });
+      });
+
+      // OS auto-detection for primary download button
+      const ua = navigator.userAgent.toLowerCase();
+      const primary = document.getElementById('primaryDl');
+      const note = document.getElementById('detectNote');
+      const base = 'https://github.com/susantiyanto/BlinkTL/releases/download/v0.1.0/';
+      if (ua.includes('linux')) {
+        const isArm = ua.includes('aarch64') || ua.includes('arm64');
+        const file = isArm ? 'blinktl-v0.1.0-linux-aarch64.AppImage' : 'blinktl-v0.1.0-linux-x86_64.AppImage';
+        primary.href = base + file;
+        primary.textContent = isArm ? 'Download for Linux (ARM64 AppImage)' : 'Download for Linux (x86_64 AppImage)';
+        note.textContent = 'Detected platform: Linux (' + (isArm ? 'aarch64' : 'x86_64') + ') · MIT License · SHA-256 verified';
+        document.querySelector('.dl-tab[data-tab="linux"]').click();
+      } else if (ua.includes('arm64') || ua.includes('aarch64')) {
+        primary.href = base + 'blinktl-v0.1.0-windows-arm64-setup.exe';
+        primary.textContent = 'Download for Windows (ARM64)';
+        note.textContent = 'Detected platform: Windows ARM64 · MIT License · SHA-256 verified';
+      }
+    })();
+  </script>
+</body>
+</html>
